@@ -84,7 +84,7 @@ bindd = SUPER SHIFT, Q, Scan QR on screen, exec, omarchy-shell io.github.xdn27.s
 - Everything runs locally. Nothing is uploaded, and the plugin makes no network requests.
 - Captures and generated images live in `$XDG_RUNTIME_DIR/screenscan-qr` (mode 0700, in RAM, cleared on logout). Only the newest few are kept.
 - Decoded text and text to encode never appear in process arguments: they go to `wl-copy` and `qrencode` over stdin. Notifications show only a non-secret summary (host, network name, merchant), never the payload.
-- The history file (`~/.local/state/omarchy/settings/screenscan-qr.json`) and saved QR images are written with mode 0600. A save never overwrites an existing file.
+- The history file (`$XDG_STATE_HOME/omarchy/settings/screenscan-qr.json`, by default under `~/.local/state`) and saved QR images are written with mode 0600. A save never overwrites an existing file. On every start, before the history is read, an existing history file is made private (0600). This covers an upgrade from 1.0.0, which left it world-readable. If that fails (for example, the file is a symlink), the history is neither read nor written.
 - Clipboard images and image files are untrusted and handled in stages:
   - reading stops at 25 MB
   - the header is checked first: PNG, JPEG, GIF, BMP, WebP, TIFF or PNM only, at most 40 megapixels and 16384 px a side
@@ -95,6 +95,14 @@ bindd = SUPER SHIFT, Q, Scan QR on screen, exec, omarchy-shell io.github.xdn27.s
   - never run through a shell; only a link you choose to open is handed to `xdg-open`
   - only `http(s)` links can be opened
   - notification text is escaped
+
+## Upgrading from 1.0.0
+
+The history file is secured automatically on the first start. QR images you saved with 1.0.0 are your own files and are left as they are. They were saved readable by other local users; to make them private:
+
+```bash
+chmod 600 ~/Pictures/qr-*.png
+```
 
 ## Development
 

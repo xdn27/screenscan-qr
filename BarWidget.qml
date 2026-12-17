@@ -22,7 +22,13 @@ BarWidget {
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
   readonly property string script: decodeURIComponent(Qt.resolvedUrl("bin/qr.sh").toString().replace(/^file:\/\//, ""))
-  readonly property string statePath: Quickshell.env("HOME") + "/.local/state/omarchy/settings/screenscan-qr.json"
+  // Same place bin/qr.sh writes to.
+  readonly property string statePath: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state"))
+    + "/omarchy/settings/screenscan-qr.json"
+  // The history is read only once bin/qr.sh has made the file private: an
+  // older version left it world-readable.
+  property bool stateSecured: false
+  property bool persistBlocked: false
 
   property bool popupOpen: false
   property string tab: "scan"            // scan | simulate | generate | history
@@ -262,7 +268,7 @@ BarWidget {
   }
 
   function saveState() {
-    if (!stateLoaded) return
+    if (!stateLoaded || persistBlocked) return
     // Written by the helper with mode 0600 and fed over stdin: the history
     // can hold Wi-Fi passwords, and FileView would leave it world-readable.
     if (stateProc.running) { stateProc.queued = true; return }
@@ -281,7 +287,7 @@ BarWidget {
 
   FileView {
     id: stateFile
-    path: root.statePath
+    path: root.stateSecured ? root.statePath : ""
     watchChanges: false
     atomicWrites: true
     printErrors: false
@@ -360,6 +366,25 @@ BarWidget {
     }
   }
   Process { id: openProc }
+  Process {
+    id: secureProc
+    command: ["bash", root.script, "state-secure"]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        if (text.split("\n")[0] === "DONE") {
+          root.stateSecured = true
+        } else {
+          // A history we cannot make private is neither read nor written:
+          // the widget runs on with an empty, unsaved history.
+          console.warn("screenscan-qr: history disabled: " + text.trim())
+          root.persistBlocked = true
+          root.loadState("")
+        }
+      }
+    }
+  }
+  Component.onCompleted: secureProc.running = true
   Process { id: notifyProc }
 
   ShellIpc {

@@ -69,6 +69,44 @@ check "state write" "$(printf '{"history":[]}' | qr state)" "DONE"
 check "state mode" "$(stat -c %a "$XDG_STATE_HOME/omarchy/settings/screenscan-qr.json")" "600"
 check "state rejects junk" "$(printf 'junk' | qr state | cut -f1)" "ERR"
 
+# Upgrade from 1.0.0: an existing world-readable history is made private
+# before the widget reads it, without touching its contents.
+sf="$XDG_STATE_HOME/omarchy/settings/screenscan-qr.json"
+printf '{"history":[{"text":"WIFI:S:Home;P:hunter2;;"}]}' > "$sf"; chmod 644 "$sf"
+before=$(sha256sum < "$sf")
+check "upgrade: secure" "$(qr state-secure)" "DONE"
+check "upgrade: mode" "$(stat -c %a "$sf")" "600"
+check "upgrade: contents kept" "$(sha256sum < "$sf")" "$before"
+check "upgrade: idempotent" "$(qr state-secure)" "DONE"
+rm -f "$sf"
+check "no history yet" "$(qr state-secure)" "DONE"
+check "no history created" "$([ -e "$sf" ] && echo yes || echo no)" "no"
+# A symlinked history is neither chmod-ed through nor written through.
+printf 'x' > "$sandbox/elsewhere"; chmod 644 "$sandbox/elsewhere"
+ln -s "$sandbox/elsewhere" "$sf"
+check "symlink: secure refused" "$(qr state-secure | cut -f1)" "ERR"
+check "symlink: write refused" "$(printf '{}' | qr state | cut -f1)" "ERR"
+check "symlink: target untouched" "$(stat -c %a "$sandbox/elsewhere"):$(cat "$sandbox/elsewhere")" "644:x"
+rm -f "$sf"
+# Temp files a killed write left behind are cleared; a fresh one is not.
+old="$XDG_STATE_HOME/omarchy/settings/.screenscan-qr.OLDOLD"; new="$XDG_STATE_HOME/omarchy/settings/.screenscan-qr.NEWNEW"
+: > "$old"; : > "$new"; touch -d '5 minutes ago' "$old"
+qr state-secure >/dev/null
+check "stale temp removed" "$([ -e "$old" ] && echo yes || echo no)" "no"
+check "fresh temp kept" "$([ -e "$new" ] && echo yes || echo no)" "yes"
+rm -f "$new"
+# A failed write leaves no temp file.
+printf 'junk' | qr state >/dev/null
+check "no temp after failed write" "$(ls -A "$XDG_STATE_HOME/omarchy/settings" | grep -c '^\.screenscan-qr\.')" "0"
+check "no text temp left" "$(ls "$XDG_RUNTIME_DIR/screenscan-qr" | grep -c '^text-')" "0"
+
+# The widget reads the history only after state-secure succeeded, from the
+# same path the helper writes.
+grep -q 'path: root.stateSecured ? root.statePath : ""' BarWidget.qml
+check "widget waits for state-secure" "$?" "0"
+grep -q 'Quickshell.env("XDG_STATE_HOME")' BarWidget.qml
+check "widget honours XDG_STATE_HOME" "$?" "0"
+
 # The runtime dir is private.
 check "runtime dir mode" "$(stat -c %a "$XDG_RUNTIME_DIR/screenscan-qr")" "700"
 

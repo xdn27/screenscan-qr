@@ -16,6 +16,8 @@
 #   qr.sh copyimg <png>           put a generated PNG on the clipboard
 #   qr.sh save <png>              copy a generated PNG to ~/Pictures (mode 0600)
 #   qr.sh state  < json           write the history file (mode 0600)
+#   qr.sh state-secure            make an existing history file private (0600)
+#                                 before it is read; run once at startup
 #
 # Untrusted images (clipboard, files) are bounded before anything parses them:
 # a byte cap while reading, a header check for size and format, and a
@@ -34,6 +36,16 @@ readonly MAX_PIXELS=40000000               # 40 megapixels
 readonly MAX_SIDE=16384
 readonly MAX_TEXT=4096                     # a QR code holds at most 2953 bytes anyway
 readonly MAX_STATE=$((4 * 1024 * 1024))
+
+statedir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/settings"
+statefile="$statedir/screenscan-qr.json"
+
+# Temporary files can hold text to encode or the history: remove them however
+# the script ends.
+tmpfiles=()
+cleanup() { [ ${#tmpfiles[@]} -eq 0 ] || rm -f -- "${tmpfiles[@]}"; }
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
 
 err() { printf 'ERR\t%s\n' "$*"; exit 0; }
 need() { command -v "$1" >/dev/null 2>&1 || err "missing $1"; }
@@ -209,6 +221,7 @@ case "${1:-}" in
   generate)
     need qrencode
     tmp=$(mktemp -- "$dir/text-XXXXXX") || err "no temp file"
+    tmpfiles+=("$tmp")
     head -c $((MAX_TEXT + 1)) > "$tmp"
     size=$(stat -c %s -- "$tmp")
     if [ "$size" -eq 0 ]; then rm -f -- "$tmp"; err "empty text"; fi
@@ -239,15 +252,31 @@ case "${1:-}" in
     printf 'SAVED\t%s\n' "$target"
     ;;
   state)
-    statedir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/settings"
     mkdir -p -- "$statedir" || err "state dir"
+    [ ! -L "$statefile" ] || err "history file is a symlink"
     tmp=$(mktemp -- "$statedir/.screenscan-qr.XXXXXX") || err "no temp file"
+    tmpfiles+=("$tmp")
     head -c $((MAX_STATE + 1)) > "$tmp"
     size=$(stat -c %s -- "$tmp")
     if [ "$size" -eq 0 ] || [ "$size" -gt "$MAX_STATE" ] || [ "$(head -c 1 -- "$tmp")" != "{" ]; then
-      rm -f -- "$tmp"; err "bad state"
+      err "bad state"
     fi
-    mv -f -- "$tmp" "$statedir/screenscan-qr.json" || { rm -f -- "$tmp"; err "state write failed"; }
+    # mktemp made it 0600; the rename replaces any older, wider file.
+    mv -f -- "$tmp" "$statefile" || err "state write failed"
+    echo DONE
+    ;;
+  state-secure)
+    # 1.0.0 wrote the history with the default mode (often 0644). Tighten it
+    # before the widget reads it, rather than waiting for the next save.
+    if [ -L "$statefile" ]; then err "history file is a symlink"; fi
+    if [ -e "$statefile" ]; then
+      [ -f "$statefile" ] && [ -O "$statefile" ] || err "history file is not a regular file of ours"
+      chmod 600 -- "$statefile" || err "cannot secure history"
+    fi
+    # Temp files a killed write left behind.
+    if [ -d "$statedir" ]; then
+      find "$statedir" -maxdepth 1 -type f -name '.screenscan-qr.*' -user "$(id -u)" -mmin +1 -delete 2>/dev/null
+    fi
     echo DONE
     ;;
   *)

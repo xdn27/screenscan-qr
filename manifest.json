@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.xdn27.screenscan-qr",
   "name": "ScreenScan QR",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "author": "xdn27",
   "description": "Scan QR codes from any area of the screen like a screenshot, with a simulated camera viewfinder; decode clipboard images, generate QR codes, and inspect Wi-Fi, vCard and QRIS payloads",
   "kinds": [
