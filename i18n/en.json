@@ -122,5 +122,6 @@
   "step.read": "Read content",
   "status.selectArea": "Drag over the QR code… (Esc to cancel)",
   "status.capturing": "Capturing…",
-  "status.cancelled": "Selection cancelled."
+  "status.cancelled": "Selection cancelled.",
+  "notify.copiedPlain": "Copied to clipboard."
 }

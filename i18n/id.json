@@ -121,5 +121,6 @@
   "step.read": "Baca isi",
   "status.selectArea": "Seret di atas kode QR… (Esc untuk batal)",
   "status.capturing": "Menangkap layar…",
-  "status.cancelled": "Pemilihan area dibatalkan."
+  "status.cancelled": "Pemilihan area dibatalkan.",
+  "notify.copiedPlain": "Disalin ke clipboard."
 }

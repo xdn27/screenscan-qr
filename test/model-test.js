@@ -98,4 +98,13 @@ t("history dedupes and caps", () => {
   assert.strictEqual(new Set(h.map(e => e.text)).size, h.length)
 })
 
+t("notifications never carry the payload", () => {
+  assert.strictEqual(M.notifySummary(M.classify("secret text 123")), "")
+  assert.strictEqual(M.notifySummary(M.classify("otpauth://totp/A:me?secret=ABC&issuer=A")), "")
+  const wifi = M.notifySummary(M.classify("WIFI:T:WPA;S:Home;P:hunter2;;"))
+  assert.strictEqual(wifi, "Home")
+  assert.ok(!M.notifySummary(M.classify("https://x.example/reset?token=abc")).includes("token"))
+  assert.strictEqual(M.notifySummary(M.classify("WIFI:S:<b>x</b>;;")), "&lt;b&gt;x&lt;/b&gt;")
+})
+
 console.log((process.exitCode ? "model: FAILED, " : "model: ") + n + " passed")

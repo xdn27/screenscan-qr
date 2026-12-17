@@ -349,6 +349,13 @@ function notifySafe(s) {
   return /^-/.test(s) ? "\u2192 " + s : s
 }
 
+// What a notification may say about a result: the non-secret summary only.
+// Free text and OTP keys can be anything, so they get nothing.
+function notifySummary(info) {
+  if (!info || info.kind === "text" || info.kind === "empty" || info.kind === "otp") return ""
+  return notifySafe(oneLine(info.summary, 80))
+}
+
 function oneLine(s, n) {
   return clip(String(s || "").replace(/\s+/g, " ").trim(), n || 80)
 }
@@ -357,6 +364,6 @@ if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     parseReply: parseReply, classify: classify, crc16: crc16, parseTlv: parseTlv, demoQris: demoQris,
     samples: samples, tamper: tamper, addHistory: addHistory, parseState: parseState,
-    notifySafe: notifySafe, oneLine: oneLine, isWebUrl: isWebUrl, MAX_HISTORY: MAX_HISTORY
+    notifySafe: notifySafe, notifySummary: notifySummary, oneLine: oneLine, isWebUrl: isWebUrl, MAX_HISTORY: MAX_HISTORY
   }
 }

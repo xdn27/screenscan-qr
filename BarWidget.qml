@@ -139,7 +139,9 @@ BarWidget {
     busy = true
     busySource = purpose || "generate"
     if (busySource === "generate") genText = text
-    genProc.command = ["bash", root.script, "generate", text]
+    // The text goes over stdin, not argv, so it stays out of process listings.
+    genProc.payload = text
+    genProc.command = ["bash", root.script, "generate"]
     genProc.running = true
   }
 
@@ -200,8 +202,11 @@ BarWidget {
 
   function notifyResult(entry, copied) {
     var head = strings.t("kind." + entry.info.kind)
-    var body = Model.notifySafe(Model.oneLine(entry.text, 120))
-    if (copied) body = strings.t("notify.copied").arg(body)
+    // Only the non-secret summary (host, network name, merchant), never the
+    // payload: notification arguments show up in process listings.
+    var summary = Model.notifySummary(entry.info)
+    var body = summary === "" ? (copied ? strings.t("notify.copiedPlain") : "")
+      : copied ? strings.t("notify.copied").arg(summary) : summary
     notify(head, body)
   }
 
@@ -212,7 +217,10 @@ BarWidget {
 
   function copyText(text) {
     if (!text) return
-    copyProc.command = ["wl-copy", "--", String(text)]
+    // Over stdin, not argv: a Wi-Fi password must not show up in `ps`.
+    if (copyProc.running) { Qt.callLater(root.copyText, text); return }
+    copyProc.payload = String(text)
+    copyProc.command = ["wl-copy"]
     copyProc.running = true
   }
 
@@ -255,7 +263,11 @@ BarWidget {
 
   function saveState() {
     if (!stateLoaded) return
-    stateFile.setText(JSON.stringify({ version: 1, autoCopy: autoCopy, notify: notifyOn, history: history }))
+    // Written by the helper with mode 0600 and fed over stdin: the history
+    // can hold Wi-Fi passwords, and FileView would leave it world-readable.
+    if (stateProc.running) { stateProc.queued = true; return }
+    stateProc.payload = JSON.stringify({ version: 1, autoCopy: autoCopy, notify: notifyOn, history: history })
+    stateProc.running = true
   }
 
   function timeLabel(ms) {
@@ -310,6 +322,10 @@ BarWidget {
   }
   Process {
     id: genProc
+    property string payload: ""
+    stdinEnabled: true
+    onStarted: { write(payload); payload = ""; stdinEnabled = false }
+    onExited: stdinEnabled = true
     stdout: StdioCollector { waitForEnd: true; onStreamFinished: root.handleGenerated(text) }
   }
   Process {
@@ -324,7 +340,25 @@ BarWidget {
       }
     }
   }
-  Process { id: copyProc }
+  Process {
+    id: copyProc
+    property string payload: ""
+    stdinEnabled: true
+    onStarted: { write(payload); payload = ""; stdinEnabled = false }
+    onExited: stdinEnabled = true
+  }
+  Process {
+    id: stateProc
+    property string payload: ""
+    property bool queued: false
+    command: ["bash", root.script, "state"]
+    stdinEnabled: true
+    onStarted: { write(payload); payload = ""; stdinEnabled = false }
+    onExited: {
+      stdinEnabled = true
+      if (queued) { queued = false; Qt.callLater(root.saveState) }
+    }
+  }
   Process { id: openProc }
   Process { id: notifyProc }
 
@@ -406,6 +440,9 @@ BarWidget {
         fillMode: Image.PreserveAspectFit
         smooth: !vf.paper
         cache: false
+        // Decode no larger than the viewfinder needs.
+        sourceSize.width: Math.round(vf.width * 2)
+        sourceSize.height: Math.round(vf.height * 2)
         asynchronous: true
       }
       Text {
