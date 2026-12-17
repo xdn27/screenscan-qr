@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.xdn27.screenscan-qr",
+  "name": "ScreenScan QR",
+  "version": "1.0.0",
+  "author": "xdn27",
+  "description": "Scan QR codes from any area of the screen like a screenshot, with a simulated camera viewfinder; decode clipboard images, generate QR codes, and inspect Wi-Fi, vCard and QRIS payloads",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "ScreenScan QR",
+    "description": "Select a screen area and scan its QR code",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  },
+  "license": "MIT"
+}
